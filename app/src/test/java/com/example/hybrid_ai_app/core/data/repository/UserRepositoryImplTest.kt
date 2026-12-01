@@ -1,6 +1,5 @@
 package com.example.hybrid_ai_app.core.data.repository
 
-import com.example.hybrid_ai_app.core.data.local.dao.WorkoutPlanDao
 import com.example.hybrid_ai_app.core.data.local.entity.WorkoutPlanEntity
 import com.example.hybrid_ai_app.core.data.remote.PlanAttachmentDto
 import com.example.hybrid_ai_app.core.data.remote.UserApi
@@ -9,6 +8,7 @@ import com.example.hybrid_ai_app.core.domain.model.PlanImportRejectedException
 import com.example.hybrid_ai_app.core.domain.model.PlanNotRecognizedException
 import com.example.hybrid_ai_app.core.domain.model.PremiumRequiredException
 import com.example.hybrid_ai_app.core.domain.model.PremiumRequiredReason
+import com.example.hybrid_ai_app.core.domain.repository.WorkoutPlanRepository
 import com.example.hybrid_ai_app.onboarding.data.remote.dto.ProfileUpdateRequest
 import com.example.hybrid_ai_app.testing.BackendResponses
 import com.example.hybrid_ai_app.testing.MockCleanupRule
@@ -45,14 +45,14 @@ class UserRepositoryImplTest {
     @get:Rule
     val mockCleanup = MockCleanupRule()
 
-    private lateinit var dao: WorkoutPlanDao
+    private lateinit var plans: WorkoutPlanRepository
     private lateinit var repository: UserRepositoryImpl
 
     @Before
     fun setUp() {
         // Re-stubbed per test: MockCleanupRule wipes MockK answers as well as recorded calls.
-        dao = mockk(relaxed = true)
-        repository = UserRepositoryImpl(server.api(UserApi::class.java), dao)
+        plans = mockk(relaxed = true)
+        repository = UserRepositoryImpl(server.api(UserApi::class.java), plans)
     }
 
     private fun profilePayload(lastPeriodDate: String? = null) = ProfileUpdateRequest(
@@ -180,14 +180,14 @@ class UserRepositoryImplTest {
                 code = HttpURLConnection.HTTP_CREATED,
             )
             val saved = slot<WorkoutPlanEntity>()
-            coEvery { dao.insertPlan(capture(saved)) } returns Unit
+            coEvery { plans.replaceActivePlan(capture(saved)) } returns Unit
 
             // Act
             val result = repository.generateAiPlan(planDuration = 12, goal = "endurance")
 
             // Assert
             assertTrue(result.isSuccess)
-            coVerify(exactly = 1) { dao.insertPlan(any()) }
+            coVerify(exactly = 1) { plans.replaceActivePlan(any()) }
             assertEquals(12, saved.captured.durationWeeks)
             assertEquals("endurance", saved.captured.goal)
             assertEquals("Lower Body", saved.captured.weeks.single().days.single().dayName)
@@ -206,7 +206,7 @@ class UserRepositoryImplTest {
                 code = HttpURLConnection.HTTP_CREATED,
             )
             val saved = slot<WorkoutPlanEntity>()
-            coEvery { dao.insertPlan(capture(saved)) } returns Unit
+            coEvery { plans.replaceActivePlan(capture(saved)) } returns Unit
 
             // Act
             repository.generateAiPlan(planDuration = 8, goal = "both")
@@ -258,7 +258,7 @@ class UserRepositoryImplTest {
                 PremiumRequiredReason.PLAN_LIMIT_REACHED,
                 (error as PremiumRequiredException).reason,
             )
-            coVerify(exactly = 0) { dao.insertPlan(any()) }
+            coVerify(exactly = 0) { plans.replaceActivePlan(any()) }
         }
     }
 
@@ -276,7 +276,7 @@ class UserRepositoryImplTest {
 
             // Assert
             assertEquals("Error generating plan: HTTP 503", result.exceptionOrNull()!!.message)
-            coVerify(exactly = 0) { dao.insertPlan(any()) }
+            coVerify(exactly = 0) { plans.replaceActivePlan(any()) }
         }
     }
 
@@ -291,7 +291,7 @@ class UserRepositoryImplTest {
 
             // Assert
             assertTrue(result.isFailure)
-            coVerify(exactly = 0) { dao.insertPlan(any()) }
+            coVerify(exactly = 0) { plans.replaceActivePlan(any()) }
         }
     }
 
@@ -306,7 +306,7 @@ class UserRepositoryImplTest {
 
             // Assert
             assertTrue(result.exceptionOrNull() is IOException)
-            coVerify(exactly = 0) { dao.insertPlan(any()) }
+            coVerify(exactly = 0) { plans.replaceActivePlan(any()) }
         }
     }
 
@@ -379,7 +379,7 @@ class UserRepositoryImplTest {
                 code = HttpURLConnection.HTTP_CREATED,
             )
             val saved = slot<WorkoutPlanEntity>()
-            coEvery { dao.insertPlan(capture(saved)) } returns Unit
+            coEvery { plans.replaceActivePlan(capture(saved)) } returns Unit
 
             // Act
             val result = repository.importAiPlan(
@@ -416,7 +416,7 @@ class UserRepositoryImplTest {
 
             // Assert
             assertTrue(result.exceptionOrNull() is PlanNotRecognizedException)
-            coVerify(exactly = 0) { dao.insertPlan(any()) }
+            coVerify(exactly = 0) { plans.replaceActivePlan(any()) }
         }
     }
 

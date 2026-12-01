@@ -8,6 +8,7 @@ import com.example.hybrid_ai_app.core.data.local.entity.WorkoutLogEntity
 import com.example.hybrid_ai_app.core.domain.model.Entitlement
 import com.example.hybrid_ai_app.core.domain.model.PremiumRequiredReason
 import com.example.hybrid_ai_app.core.domain.repository.WorkoutPlanRepository
+import com.example.hybrid_ai_app.testing.FIXED_TIMESTAMP
 import com.example.hybrid_ai_app.testing.MainDispatcherRule
 import com.example.hybrid_ai_app.testing.MockCleanupRule
 import com.example.hybrid_ai_app.testing.dayDto
@@ -24,6 +25,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -81,12 +83,34 @@ class HomeViewModelTest {
     ) {
         every { repository.getActivePlan() } returns flowOf(plan)
         every { repository.getUserProgress() } returns flowOf(progress)
-        every { repository.getLogsForWeek(any()) } returns flowOf(logs)
+        every { repository.getLogsForWeek(any(), any()) } returns flowOf(logs)
     }
 
     // ------------------------------------------------------------------------------------
     // uiState
     // ------------------------------------------------------------------------------------
+
+    @Test
+    fun `the weekly strip only asks for logs written since the active plan`() = runTest {
+        // A log older than the plan belongs to the previous one and must not tick its week.
+        // Arrange
+        val plan = workoutPlanEntity().copy(createdAt = FIXED_TIMESTAMP)
+        givenPlan(plan = plan)
+        val stale = workoutLogEntity(dayIndex = 0)
+        every { repository.getLogsForWeek(any(), any()) } returns flowOf(listOf(stale))
+        every { repository.getLogsForWeek(any(), plan.createdAt) } returns flowOf(emptyList())
+
+        // Act
+        viewModel().uiState.test {
+            skipItems(1)
+            val state = awaitItem() as HomeUiState.Success
+
+            // Assert
+            assertTrue(state.weeklyCompletion.none { it })
+            cancelAndIgnoreRemainingEvents()
+        }
+        verify { repository.getLogsForWeek(1, plan.createdAt) }
+    }
 
     @Test
     fun `the state starts at Loading before anything collects`() = runTest {

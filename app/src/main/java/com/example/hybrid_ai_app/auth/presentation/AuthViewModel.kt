@@ -7,10 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.hybrid_ai_app.auth.data.remote.LoginRequest
 import com.example.hybrid_ai_app.auth.data.remote.RegisterRequest
-import com.example.hybrid_ai_app.core.data.PreferencesManager
 import com.example.hybrid_ai_app.core.data.remote.UserApi
 import com.example.hybrid_ai_app.core.data.remote.dto.GoogleAuthRequest
 import com.example.hybrid_ai_app.core.data.remote.serverMessageOrNull
+import com.example.hybrid_ai_app.core.data.session.SessionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -18,7 +18,7 @@ import javax.inject.Inject
 @HiltViewModel
 class AuthViewModel @Inject constructor(
     private val api: UserApi,
-    private val preferencesManager: PreferencesManager,
+    private val sessionManager: SessionManager,
 ) : ViewModel() {
 
     var isLoginMode by mutableStateOf(true)
@@ -67,7 +67,7 @@ class AuthViewModel @Inject constructor(
                     val hasCompletedOnboarding = response.body()?.hasCompletedOnboarding ?: false
 
                     if (!realToken.isNullOrEmpty()) {
-                        preferencesManager.saveToken(realToken)
+                        sessionManager.signIn(realToken)
                         onSuccess(if (isLoginMode) hasCompletedOnboarding else false)
                     } else {
                         onError("Server didn't return a token")
@@ -104,7 +104,7 @@ class AuthViewModel @Inject constructor(
                     val hasCompletedOnboarding = response.body()?.hasCompletedOnboarding ?: false
 
                     if (!realToken.isNullOrEmpty()) {
-                        preferencesManager.saveToken(realToken)
+                        sessionManager.signIn(realToken)
                         onSuccess(hasCompletedOnboarding)
                     } else {
                         onError("Server didn't return a token")

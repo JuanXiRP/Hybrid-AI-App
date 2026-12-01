@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.hybrid_ai_app.BuildConfig
 import com.example.hybrid_ai_app.core.domain.model.PlanImportRejectedException
 import com.example.hybrid_ai_app.core.domain.model.PlanNotRecognizedException
 import com.example.hybrid_ai_app.core.domain.model.PremiumRequiredException
@@ -64,9 +65,9 @@ class OnboardingViewModel @Inject constructor(
     /**
      * Non-null when the backend refused to generate a plan for entitlement reasons.
      *
-     * Reachable in practice: the free tier allows one generated plan in total, and
-     * `wipeDataAndRegenerate` only clears the local Room cache — the server still counts the
-     * WorkoutPlan documents it holds, so a second pass through onboarding gets a 402.
+     * Reachable in practice: the free tier allows one generated plan in total, and the server
+     * counts the WorkoutPlan documents it holds. Settings only checks the cached entitlement
+     * before opening onboarding, so a stale or unknown one still ends in a 402 here.
      */
     var premiumPrompt by mutableStateOf<PremiumRequiredReason?>(null)
         private set
@@ -174,7 +175,7 @@ class OnboardingViewModel @Inject constructor(
                     uiState = uiState.copy(attachments = uiState.attachments + attachment)
                 }
                 .onFailure { exception ->
-                    Log.e("ONBOARDING", "Could not attach $uri", exception)
+                    if (BuildConfig.DEBUG) Log.e("ONBOARDING", "Could not attach $uri", exception)
                     attachmentError = (exception as? PlanAttachmentException)?.error
                         ?: PlanAttachmentError.UNREADABLE
                 }
@@ -285,7 +286,7 @@ class OnboardingViewModel @Inject constructor(
             val profileResult = repository.updateProfile(payload)
 
             profileResult.onSuccess {
-                Log.d("API_SUCCESS", "Profile saved to MongoDB")
+                if (BuildConfig.DEBUG) Log.d("API_SUCCESS", "Profile saved to MongoDB")
 
                 // 2. Automatically trigger the AI workout build. When the user brought half a
                 // plan of their own we import it and the backend only writes the missing domain.
@@ -305,12 +306,12 @@ class OnboardingViewModel @Inject constructor(
                 }
 
                 aiResult.onSuccess {
-                    Log.d("API_SUCCESS", "Gemini successfully generated and saved the workout plan")
+                    if (BuildConfig.DEBUG) Log.d("API_SUCCESS", "Gemini successfully generated and saved the workout plan")
                     isLoading = false
                     onSuccess() // Navigate to HomeScreen
                 }.onFailure { exception ->
                     isLoading = false
-                    Log.e("API_ERROR", "Profile saved, but AI generation failed: ${exception.message}", exception)
+                    if (BuildConfig.DEBUG) Log.e("API_ERROR", "Profile saved, but AI generation failed: ${exception.message}", exception)
 
                     when (exception) {
                         // Not a failure the user can retry away — they need to subscribe.
@@ -323,7 +324,7 @@ class OnboardingViewModel @Inject constructor(
                 }
             }.onFailure { exception ->
                 isLoading = false
-                Log.e("API_ERROR", "Failed to connect to backend: ${exception.message}", exception)
+                if (BuildConfig.DEBUG) Log.e("API_ERROR", "Failed to connect to backend: ${exception.message}", exception)
                 onError(exception.message ?: "Unknown network error")
             }
         }

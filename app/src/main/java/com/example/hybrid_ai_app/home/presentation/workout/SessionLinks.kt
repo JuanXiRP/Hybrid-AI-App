@@ -24,9 +24,16 @@ object SessionLinks {
     private val _pending = MutableStateFlow<String?>(null)
     val pending: StateFlow<String?> = _pending.asStateFlow()
 
+    /** Records a request. Anything that is not a workout route is ignored. */
     fun open(route: String) {
-        _pending.value = route
+        if (isAllowedRoute(route)) _pending.value = route
     }
+
+    /**
+     * Whether [route] is one the workout notifications build. `MainActivity` is exported, so the
+     * route in an intent can come from any app: nothing else may reach the NavController.
+     */
+    fun isAllowedRoute(route: String): Boolean = ALLOWED_ROUTE.matches(route)
 
     /** Marks the request as handled, so it does not fire again on the next recomposition. */
     fun consume() {
@@ -46,6 +53,12 @@ object SessionLinks {
     } else {
         Screen.WorkoutExecution.createRoute(run.weekNumber, run.dayIndex)
     }
+
+    // Week (1-3 digits) and day index (0-6), or one of the two extra workout kinds.
+    private val ALLOWED_ROUTE = Regex(
+        "workout_execution/[0-9]{1,3}/[0-6]|" +
+            "extra_workout/(${WorkoutSessionViewModel.KIND_STRENGTH}|${WorkoutSessionViewModel.KIND_RUN})",
+    )
 
     const val ACTION_OPEN_SESSION = "com.hybridai.training.action.OPEN_WORKOUT_SESSION"
     const val EXTRA_ROUTE = "extra_route"

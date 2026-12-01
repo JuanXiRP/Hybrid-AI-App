@@ -1,6 +1,5 @@
 package com.example.hybrid_ai_app.core.data.repository
 
-import com.example.hybrid_ai_app.core.data.local.dao.WorkoutPlanDao
 import com.example.hybrid_ai_app.core.data.local.entity.WorkoutPlanEntity
 import com.example.hybrid_ai_app.core.data.mapper.toDomain
 import com.example.hybrid_ai_app.core.data.remote.GeneratePlanRequest
@@ -14,6 +13,7 @@ import com.example.hybrid_ai_app.core.data.remote.planImportErrorOrNull
 import com.example.hybrid_ai_app.core.data.remote.premiumRequiredOrNull
 import com.example.hybrid_ai_app.core.domain.model.Entitlement
 import com.example.hybrid_ai_app.core.domain.repository.UserRepository
+import com.example.hybrid_ai_app.core.domain.repository.WorkoutPlanRepository
 import com.example.hybrid_ai_app.onboarding.data.remote.dto.ProfileUpdateRequest
 import retrofit2.Response
 import javax.inject.Inject
@@ -21,7 +21,7 @@ import javax.inject.Inject
 // Implementation of the repository pattern handling API responses safely
 class UserRepositoryImpl @Inject constructor(
     private val api: UserApi,
-    private val dao: WorkoutPlanDao,
+    private val workoutPlanRepository: WorkoutPlanRepository,
 ) : UserRepository {
 
     override suspend fun updateProfile(payload: ProfileUpdateRequest): Result<Unit> = try {
@@ -77,18 +77,17 @@ class UserRepositoryImpl @Inject constructor(
         errorPrefix: String,
     ): Result<Unit> {
         if (response.isSuccessful && response.body()?.data != null) {
-            // Extraemos el DTO
             val dto = response.body()!!.data!!
 
-            // Mapeamos el DTO de red a la Entidad local de base de datos
+            // Map the network DTO to the local database entity
             val entity = WorkoutPlanEntity(
                 durationWeeks = dto.durationWeeks,
                 goal = dto.goal,
                 weeks = dto.weeks,
             )
 
-            // Guardamos en Room.
-            dao.insertPlan(entity)
+            // Store it, replacing the previous plan and what belonged to it.
+            workoutPlanRepository.replaceActivePlan(entity)
 
             return Result.success(Unit)
         }

@@ -13,7 +13,8 @@ interface WorkoutPlanRepository {
 
     fun getUserProgress(): Flow<UserProgressEntity?>
 
-    fun getLogsForWeek(weekNumber: Int): Flow<List<WorkoutLogEntity>>
+    /** The logs of [weekNumber] written at or after [since], the moment the active plan was created. */
+    fun getLogsForWeek(weekNumber: Int, since: Long): Flow<List<WorkoutLogEntity>>
 
     fun getAllWorkoutLogs(): Flow<List<WorkoutLogEntity>>
 
@@ -77,8 +78,16 @@ interface WorkoutPlanRepository {
     suspend fun retryPendingSyncs()
 
     /**
-     * Clears the plan, the progress and the session or run in progress, but **keeps the logs**: they carry
-     * their own title and type, so regenerating a plan no longer erases the athlete's history.
+     * Deletes everything stored for the athlete, **logs included**, in one transaction. Only for a
+     * different account signing in on this device.
      */
-    suspend fun clearActivePlanAndProgress()
+    suspend fun clearAllLocalData()
+
+    /**
+     * Makes [plan] the active one and resets what belonged to the previous plan (progress, the
+     * session and the run in progress) in one transaction, so a failed generation leaves the old
+     * plan intact. **Keeps the logs**: they carry their own title and type, and are the athlete's
+     * history.
+     */
+    suspend fun replaceActivePlan(plan: WorkoutPlanEntity)
 }

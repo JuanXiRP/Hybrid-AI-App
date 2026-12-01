@@ -24,6 +24,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.rememberNavController
 import com.example.hybrid_ai_app.core.data.EntitlementManager
 import com.example.hybrid_ai_app.core.data.PreferencesManager
+import com.example.hybrid_ai_app.core.data.session.SessionEvents
+import com.example.hybrid_ai_app.core.data.session.SessionManager
 import com.example.hybrid_ai_app.core.domain.repository.ActiveRunRepository
 import com.example.hybrid_ai_app.core.domain.repository.WorkoutPlanRepository
 import com.example.hybrid_ai_app.core.util.JwtUtils
@@ -51,6 +53,12 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var activeRunRepository: ActiveRunRepository
+
+    @Inject
+    lateinit var sessionManager: SessionManager
+
+    @Inject
+    lateinit var sessionEvents: SessionEvents
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,6 +99,9 @@ class MainActivity : ComponentActivity() {
                     entitlementManager.clear()
                     startDestination = Screen.Auth.route
                 } else {
+                    // Data created before the owner was tracked belongs to this session's account.
+                    sessionManager.adoptOwnerIfMissing(token)
+
                     // Seed from the local cache so the trial banner and chat counter do not flash
                     // a wrong value on a cold start.
                     entitlementManager.loadFromCache()
@@ -110,6 +121,22 @@ class MainActivity : ComponentActivity() {
                     // athlete to reopen the run screen.
                     launch {
                         if (activeRunRepository.get() != null) LocationTrackingService.restore(this@MainActivity)
+                    }
+                }
+            }
+
+            // A 401 for the current token sends the athlete back to the auth screen without a
+            // restart. Waits for the start destination, since the NavHost must exist to navigate.
+            val isNavigationReady = startDestination != null
+            LaunchedEffect(isNavigationReady) {
+                if (!isNavigationReady) return@LaunchedEffect
+                sessionEvents.expired.collect { expired ->
+                    if (expired) {
+                        sessionManager.onSessionExpired()
+                        if (navController.currentDestination?.route != Screen.Auth.route) {
+                            navController.navigate(Screen.Auth.route) { popUpTo(0) { inclusive = true } }
+                        }
+                        sessionEvents.reset()
                     }
                 }
             }

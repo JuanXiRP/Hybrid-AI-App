@@ -11,4 +11,6 @@ data class WorkoutPlanEntity(
     val durationWeeks: Int,
     val goal: String,
     val weeks: List<WeekDto>,
+    /** When this plan became the active one; logs older than this belong to a previous plan. */
+    val createdAt: Long = 0,
 )

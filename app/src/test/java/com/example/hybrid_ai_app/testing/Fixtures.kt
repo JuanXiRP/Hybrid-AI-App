@@ -276,6 +276,20 @@ fun activeRun(
 )
 
 /**
+ * An unsigned, JWT-shaped token with base64url segments. [subject] is the backend's `id` claim and
+ * [expSeconds] the `exp` claim; either is left out of the payload when null.
+ */
+fun jwt(subject: String? = TestIds.uniqueObjectId(), expSeconds: Long? = null): String {
+    val claims = listOfNotNull(
+        subject?.let { "\"id\":\"$it\"" },
+        expSeconds?.let { "\"exp\":$it" },
+    ).joinToString(",", "{", "}")
+    val encoder = java.util.Base64.getUrlEncoder().withoutPadding()
+    fun segment(text: String) = encoder.encodeToString(text.toByteArray())
+    return "${segment("{}")}.${segment(claims)}.${segment(TestIds.uniqueToken())}"
+}
+
+/**
  * 2026-09-18T10:00:00Z. A fixed instant, because `HistoryViewModel` formats timestamps for
  * display and a `System.currentTimeMillis()` default would make those assertions drift.
  */

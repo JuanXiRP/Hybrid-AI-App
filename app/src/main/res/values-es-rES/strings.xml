@@ -99,7 +99,7 @@
     <string name="upgrade_promo_desc">Desbloquea planes ilimitados de IA y analíticas</string>
 
     <string name="dialog_regenerate_title">¿Regenerar Protocolo?</string>
-    <string name="dialog_regenerate_text">Esto eliminará permanentemente tu plan de entrenamiento actual y todo el progreso local de este ciclo. ¿Estás seguro de que deseas solicitar un nuevo plan a la IA?</string>
+    <string name="dialog_regenerate_text">Tu plan actual y el progreso de este ciclo se sustituirán cuando el nuevo plan esté listo. Tu historial de entrenamientos se conserva. ¿Quieres solicitar un nuevo plan a la IA?</string>
     <string name="btn_yes_regenerate">Sí, Regenerar</string>
     <string name="btn_cancel">Cancelar</string>
 

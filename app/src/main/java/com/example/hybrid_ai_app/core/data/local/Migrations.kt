@@ -87,3 +87,15 @@ val MIGRATION_4_5: Migration = object : Migration(4, 5) {
         )
     }
 }
+
+/**
+ * v5 to v6: a plan records when it became active, so the weekly strip ignores the previous plan's
+ * logs. The database default exists only because SQLite needs one to add a NOT NULL column. A plan
+ * that already exists gets 0, which keeps today's behaviour for it. Compare with
+ * `app/schemas/.../6.json`.
+ */
+val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE workout_plans ADD COLUMN createdAt INTEGER NOT NULL DEFAULT 0")
+    }
+}

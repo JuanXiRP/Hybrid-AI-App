@@ -6,6 +6,7 @@ import com.example.hybrid_ai_app.core.data.PreferencesManager
 import com.example.hybrid_ai_app.core.data.remote.NetworkJson
 import com.example.hybrid_ai_app.core.data.remote.TokenAuthenticator
 import com.example.hybrid_ai_app.core.data.remote.UserApi
+import com.example.hybrid_ai_app.core.data.session.SessionEvents
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import dagger.Module
 import dagger.Provides
@@ -29,7 +30,7 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(preferencesManager: PreferencesManager): OkHttpClient {
+    fun provideOkHttpClient(preferencesManager: PreferencesManager, sessionEvents: SessionEvents): OkHttpClient {
         val loggingInterceptor = HttpLoggingInterceptor().apply {
             // Only log bodies in debug builds; never print credential headers
             level = if (BuildConfig.DEBUG) {
@@ -70,7 +71,7 @@ object NetworkModule {
             .readTimeout(90, TimeUnit.SECONDS)
             .writeTimeout(90, TimeUnit.SECONDS)
             .certificatePinner(certificatePinner)
-            .authenticator(TokenAuthenticator(preferencesManager))
+            .authenticator(TokenAuthenticator(preferencesManager, sessionEvents))
             .addInterceptor(loggingInterceptor)
             .addInterceptor(authInterceptor)
             .build()

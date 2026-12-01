@@ -19,8 +19,8 @@ interface ProgressDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOrUpdateProgress(progress: UserProgressEntity)
 
-    @Query("SELECT * FROM workout_logs WHERE weekNumber = :weekNumber")
-    fun getLogsForWeek(weekNumber: Int): Flow<List<WorkoutLogEntity>>
+    @Query("SELECT * FROM workout_logs WHERE weekNumber = :weekNumber AND timestamp >= :since")
+    fun getLogsForWeek(weekNumber: Int, since: Long): Flow<List<WorkoutLogEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWorkoutLog(log: WorkoutLogEntity)
