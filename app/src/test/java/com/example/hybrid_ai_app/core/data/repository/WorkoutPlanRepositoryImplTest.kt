@@ -12,6 +12,8 @@ import com.example.hybrid_ai_app.core.data.remote.NetworkJson
 import com.example.hybrid_ai_app.core.data.remote.UserApi
 import com.example.hybrid_ai_app.core.data.remote.dto.WorkoutRunDto
 import com.example.hybrid_ai_app.core.data.remote.dto.WorkoutStrengthDto
+import com.example.hybrid_ai_app.core.util.IdProvider
+import com.example.hybrid_ai_app.core.util.TimeProvider
 import com.example.hybrid_ai_app.home.domain.model.SetType
 import com.example.hybrid_ai_app.testing.BackendResponses
 import com.example.hybrid_ai_app.testing.FIXED_TIMESTAMP
@@ -34,6 +36,7 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -53,6 +56,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.net.HttpURLConnection
+import java.util.UUID
 import kotlin.math.roundToInt
 
 /**
@@ -121,6 +125,8 @@ class WorkoutPlanRepositoryImplTest {
         activeRunDao = activeRunDao,
         api = server.api(UserApi::class.java),
         syncScope = scope,
+        timeProvider = TimeProvider { FIXED_TIMESTAMP },
+        idProvider = IdProvider { UUID.randomUUID().toString() },
     )
 
     /**
@@ -189,13 +195,13 @@ class WorkoutPlanRepositoryImplTest {
         val progress = userProgressEntity(currentWeekNumber = 3)
         val logs = listOf(workoutLogEntity())
         every { progressDao.getUserProgress() } returns flowOf(progress)
-        every { progressDao.getLogsForWeek(3) } returns flowOf(logs)
+        every { progressDao.getLogsForWeek(3, 0) } returns flowOf(logs)
         every { progressDao.getAllWorkoutLogs() } returns flowOf(logs)
         val repository = repository(this)
 
         // Act & Assert
         assertEquals(progress, repository.getUserProgress().first())
-        assertEquals(logs, repository.getLogsForWeek(3).first())
+        assertEquals(logs, repository.getLogsForWeek(3, 0).first())
         assertEquals(logs, repository.getAllWorkoutLogs().first())
     }
 
@@ -231,7 +237,7 @@ class WorkoutPlanRepositoryImplTest {
     @Test
     fun `toggling an unlogged day inserts a completed log`() = runTest {
         // Arrange
-        every { progressDao.getLogsForWeek(1) } returns flowOf(emptyList())
+        every { progressDao.getLogsForWeek(1, any()) } returns flowOf(emptyList())
         val inserted = slot<WorkoutLogEntity>()
         coEvery { progressDao.insertWorkoutLog(capture(inserted)) } returns Unit
 
@@ -250,7 +256,7 @@ class WorkoutPlanRepositoryImplTest {
         // The clientId is the backend's idempotency key and a unique index in Room, so two toggled
         // days sharing one would collide.
         // Arrange
-        every { progressDao.getLogsForWeek(1) } returns flowOf(emptyList())
+        every { progressDao.getLogsForWeek(1, any()) } returns flowOf(emptyList())
         val inserted = mutableListOf<WorkoutLogEntity>()
         coEvery { progressDao.insertWorkoutLog(capture(inserted)) } returns Unit
         val repository = repository(this)
@@ -268,7 +274,7 @@ class WorkoutPlanRepositoryImplTest {
     fun `toggling an already-logged day deletes that log`() = runTest {
         // Arrange
         val existing = workoutLogEntity(id = 7, weekNumber = 1, dayIndex = 2)
-        every { progressDao.getLogsForWeek(1) } returns flowOf(listOf(existing))
+        every { progressDao.getLogsForWeek(1, any()) } returns flowOf(listOf(existing))
 
         // Act
         repository(this).toggleDayStatus(weekNumber = 1, dayIndex = 2)
@@ -282,7 +288,7 @@ class WorkoutPlanRepositoryImplTest {
     fun `toggling a day ignores an extra session logged on it`() = runTest {
         // Arrange
         val extra = workoutLogEntity(id = 7, weekNumber = 1, dayIndex = 2, isExtra = true)
-        every { progressDao.getLogsForWeek(1) } returns flowOf(listOf(extra))
+        every { progressDao.getLogsForWeek(1, any()) } returns flowOf(listOf(extra))
         val inserted = slot<WorkoutLogEntity>()
         coEvery { progressDao.insertWorkoutLog(capture(inserted)) } returns Unit
 
@@ -299,7 +305,7 @@ class WorkoutPlanRepositoryImplTest {
     fun `toggling one day leaves other logged days in the week alone`() = runTest {
         // Arrange
         val otherDay = workoutLogEntity(id = 7, weekNumber = 1, dayIndex = 0)
-        every { progressDao.getLogsForWeek(1) } returns flowOf(listOf(otherDay))
+        every { progressDao.getLogsForWeek(1, any()) } returns flowOf(listOf(otherDay))
         val inserted = slot<WorkoutLogEntity>()
         coEvery { progressDao.insertWorkoutLog(capture(inserted)) } returns Unit
 
@@ -1534,33 +1540,63 @@ class WorkoutPlanRepositoryImplTest {
     }
 
     // ------------------------------------------------------------------------------------
-    // clearActivePlanAndProgress
+    // Replacing and wiping
     // ------------------------------------------------------------------------------------
 
     @Test
-    fun `wiping clears the plan, the progress and the session in progress together`() = runTest {
-        // One transaction: a cleared plan with surviving progress would point at a week that no
-        // longer exists.
+    fun `wiping everything clears every table, logs included, in one transaction`() = runTest {
+        // Only for a different account signing in on this device.
         // Arrange & Act
-        repository(this).clearActivePlanAndProgress()
+        repository(this).clearAllLocalData()
 
         // Assert
         coVerify(exactly = 1) { database.withTransaction(any<suspend () -> Any>()) }
         coVerify(exactly = 1) { planDao.clearPlan() }
+        coVerify(exactly = 1) { progressDao.clearAllProgress() }
+        coVerify(exactly = 1) { progressDao.clearAllLogs() }
+        coVerify(exactly = 1) { activeWorkoutDao.clear() }
+        coVerify(exactly = 1) { activeRunDao.clear() }
+    }
+
+    @Test
+    fun `replacing the plan stamps it and resets what belonged to the old one`() = runTest {
+        // Arrange
+        val plan = workoutPlanEntity()
+
+        // Act
+        repository(this).replaceActivePlan(plan)
+
+        // Assert
+        coVerify(exactly = 1) { database.withTransaction(any<suspend () -> Any>()) }
+        coVerify(exactly = 1) { planDao.insertPlan(plan.copy(createdAt = FIXED_TIMESTAMP)) }
         coVerify(exactly = 1) { progressDao.clearAllProgress() }
         coVerify(exactly = 1) { activeWorkoutDao.clear() }
         coVerify(exactly = 1) { activeRunDao.clear() }
     }
 
     @Test
-    fun `wiping keeps the logs, because regenerating a plan must not erase history`() = runTest {
-        // Logs carry their own title and type now, so they no longer depend on the plan they were
-        // logged against.
+    fun `replacing the plan keeps the logs, because they are the athlete's history`() = runTest {
         // Arrange & Act
-        repository(this).clearActivePlanAndProgress()
+        repository(this).replaceActivePlan(workoutPlanEntity())
 
         // Assert
         coVerify(exactly = 0) { progressDao.clearAllLogs() }
+        coVerify(exactly = 0) { progressDao.deleteWorkoutLog(any()) }
+    }
+
+    @Test
+    fun `toggling a day only looks at logs written since the active plan`() = runTest {
+        // A previous plan's week 1 must not count for the new plan's week 1.
+        // Arrange
+        val plan = workoutPlanEntity().copy(createdAt = FIXED_TIMESTAMP)
+        every { planDao.getActivePlan() } returns flowOf(plan)
+        every { progressDao.getLogsForWeek(1, plan.createdAt) } returns flowOf(emptyList())
+
+        // Act
+        repository(this).toggleDayStatus(weekNumber = 1, dayIndex = 2)
+
+        // Assert
+        verify(exactly = 1) { progressDao.getLogsForWeek(1, plan.createdAt) }
         coVerify(exactly = 0) { progressDao.deleteWorkoutLog(any()) }
     }
 }

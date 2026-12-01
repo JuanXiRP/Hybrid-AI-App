@@ -2,6 +2,8 @@ package com.example.hybrid_ai_app.core.di
 
 import android.content.Context
 import com.example.hybrid_ai_app.core.data.PreferencesManager
+import com.example.hybrid_ai_app.core.data.session.AndroidDeviceSessionCleaner
+import com.example.hybrid_ai_app.core.data.session.DeviceSessionCleaner
 import com.example.hybrid_ai_app.core.util.IdProvider
 import com.example.hybrid_ai_app.core.util.TimeProvider
 import dagger.Module
@@ -19,6 +21,10 @@ object AppModule {
     @Provides
     @Singleton
     fun providePreferencesManager(@ApplicationContext context: Context): PreferencesManager = PreferencesManager(context)
+
+    @Provides
+    @Singleton
+    fun provideDeviceSessionCleaner(@ApplicationContext context: Context): DeviceSessionCleaner = AndroidDeviceSessionCleaner(context)
 
     @Provides
     @Singleton

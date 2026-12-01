@@ -1,5 +1,6 @@
 package com.example.hybrid_ai_app.home.presentation
 
+import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +23,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.hybrid_ai_app.BuildConfig
 import com.example.hybrid_ai_app.R
 import com.example.hybrid_ai_app.core.domain.model.ActiveRun
 import com.example.hybrid_ai_app.core.presentation.ImportedBadge
@@ -59,8 +61,14 @@ fun MainScaffold(
     val requestedRoute by SessionLinks.pending.collectAsState()
     LaunchedEffect(requestedRoute) {
         requestedRoute?.let { route ->
-            bottomNavController.navigate(route) { launchSingleTop = true }
-            SessionLinks.consume()
+            try {
+                bottomNavController.navigate(route) { launchSingleTop = true }
+            } catch (e: IllegalArgumentException) {
+                // No destination matches: drop the request rather than crash.
+                if (BuildConfig.DEBUG) Log.w("MainScaffold", "Ignored an unknown session route", e)
+            } finally {
+                SessionLinks.consume()
+            }
         }
     }
 

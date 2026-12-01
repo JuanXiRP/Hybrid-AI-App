@@ -1,6 +1,7 @@
 package com.example.hybrid_ai_app.settings.presentation
 
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,7 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
+import com.example.hybrid_ai_app.BuildConfig
 import com.example.hybrid_ai_app.R
+import com.example.hybrid_ai_app.core.util.AvatarFiles
 import com.example.hybrid_ai_app.navigation.Screen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -115,8 +118,10 @@ fun SettingsScreen(
                                         }
                                     }
                                     viewModel.updateProfilePicture(profileFile.absolutePath)
+                                    // Only the newest picture is ever shown: drop the older copies.
+                                    AvatarFiles.deleteAll(context.filesDir, keep = profileFile)
                                 } catch (e: Exception) {
-                                    e.printStackTrace()
+                                    if (BuildConfig.DEBUG) Log.w("SettingsScreen", "Could not save the profile picture", e)
                                 }
                             }
                         }
@@ -288,6 +293,8 @@ fun SettingsScreen(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
+                    // Signing out pushes pending logs first, which can take a few seconds.
+                    enabled = !isUpdating,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
                     Icon(Icons.Default.ExitToApp, contentDescription = stringResource(id = R.string.btn_log_out), modifier = Modifier.size(18.dp))
@@ -307,11 +314,14 @@ fun SettingsScreen(
                     Button(
                         onClick = {
                             showRegenerateDialog = false
-                            viewModel.wipeDataAndRegenerate {
-                                rootNavController.navigate(Screen.Onboarding.route) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            }
+                            viewModel.requestRegeneration(
+                                onProceed = {
+                                    rootNavController.navigate(Screen.Onboarding.route) {
+                                        popUpTo(0) { inclusive = true }
+                                    }
+                                },
+                                onPremiumRequired = { rootNavController.navigate(Screen.Paywall.route) },
+                            )
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     ) {

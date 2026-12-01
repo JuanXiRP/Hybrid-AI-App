@@ -230,6 +230,9 @@ kover {
             includes {
                 classes(
                     "com.example.hybrid_ai_app.*ViewModel",
+                    "com.example.hybrid_ai_app.core.data.session.SessionManager*",
+                    "com.example.hybrid_ai_app.core.data.session.SessionEvents*",
+                    "com.example.hybrid_ai_app.core.util.JwtUtils",
                     "com.example.hybrid_ai_app.core.data.repository.*",
                     "com.example.hybrid_ai_app.core.data.remote.*",
                     "com.example.hybrid_ai_app.core.data.local.converter.*",

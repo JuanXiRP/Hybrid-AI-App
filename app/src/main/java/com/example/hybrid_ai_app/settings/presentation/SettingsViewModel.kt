@@ -5,8 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.hybrid_ai_app.core.data.EntitlementManager
 import com.example.hybrid_ai_app.core.data.PreferencesManager
 import com.example.hybrid_ai_app.core.data.remote.dto.UserDto
+import com.example.hybrid_ai_app.core.data.session.SessionManager
 import com.example.hybrid_ai_app.core.domain.repository.UserRepository
-import com.example.hybrid_ai_app.core.domain.repository.WorkoutPlanRepository
 import com.example.hybrid_ai_app.onboarding.data.remote.dto.ProfileUpdateRequest
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +26,7 @@ class SettingsViewModel @Inject constructor(
     private val preferencesManager: PreferencesManager,
     private val userRepository: UserRepository,
     private val entitlementManager: EntitlementManager,
-    private val workoutPlanRepository: WorkoutPlanRepository,
+    private val sessionManager: SessionManager,
 ) : ViewModel() {
 
     val currentLanguage = preferencesManager.languageFlow
@@ -113,25 +113,27 @@ class SettingsViewModel @Inject constructor(
 
     fun logout(onLogoutComplete: () -> Unit) {
         viewModelScope.launch {
-            preferencesManager.clearToken()
-            // Entitlement is per-account; it must not leak into the next user's session.
-            entitlementManager.clear()
-            onLogoutComplete()
-        }
-    }
-    fun wipeDataAndRegenerate(onCleared: () -> Unit) {
-        viewModelScope.launch {
+            // Pushing pending logs can take several seconds; the screen disables the button.
             _isUpdating.value = true
             try {
-                workoutPlanRepository.clearActivePlanAndProgress()
-                onCleared()
-            } catch (e: Exception) {
-                _profileState.value = ProfileState.Error("Failed to clear plan: ${e.message}")
+                sessionManager.signOut()
+                onLogoutComplete()
             } finally {
                 _isUpdating.value = false
             }
         }
     }
+
+    /**
+     * Asks to generate a new plan. Nothing is deleted here: the current plan is replaced only when
+     * the new one arrives, so a 402, a timeout or backing out leaves it intact. The local quota
+     * check only saves a pointless trip; an unknown entitlement is permissive and the backend's 402
+     * stays the real gate.
+     */
+    fun requestRegeneration(onProceed: () -> Unit, onPremiumRequired: () -> Unit) {
+        if (entitlementManager.entitlement.value.canGeneratePlan) onProceed() else onPremiumRequired()
+    }
+
     fun updateLocalName(newName: String) {
         viewModelScope.launch {
             preferencesManager.saveLocalUserName(newName)

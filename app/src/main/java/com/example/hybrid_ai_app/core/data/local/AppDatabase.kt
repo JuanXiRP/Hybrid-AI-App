@@ -25,7 +25,7 @@ import com.example.hybrid_ai_app.core.data.local.entity.WorkoutPlanEntity
         ActiveRunEntity::class,
         ActiveRunPointEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(WorkoutPlanConverters::class, WorkoutLogConverters::class)

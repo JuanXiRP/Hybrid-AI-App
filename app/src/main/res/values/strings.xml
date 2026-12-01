@@ -99,7 +99,7 @@
     <string name="upgrade_promo_desc">Unlock unlimited AI plans &amp; analytics</string>
 
     <string name="dialog_regenerate_title">Regenerate Protocol?</string>
-    <string name="dialog_regenerate_text">This will permanently delete your current training plan and all local progress for this cycle. Are you sure you want to request a new plan from the AI?</string>
+    <string name="dialog_regenerate_text">Your current plan and this cycle\'s progress will be replaced once the new plan is ready. Your workout history is kept. Do you want to request a new plan from the AI?</string>
     <string name="btn_yes_regenerate">Yes, Regenerate</string>
     <string name="btn_cancel">Cancel</string>
 

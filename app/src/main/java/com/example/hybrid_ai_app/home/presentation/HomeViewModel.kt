@@ -60,7 +60,7 @@ class HomeViewModel @Inject constructor(
                 repository.getUserProgress().flatMapLatest { progress ->
                     val weekNum = progress?.currentWeekNumber ?: 1
 
-                    repository.getLogsForWeek(weekNum).map { logs ->
+                    repository.getLogsForWeek(weekNum, plan.createdAt).map { logs ->
                         // Safe extraction using the real DTO types embedded in your Entity
                         val weekData = plan.weeks.find { it.weekNumber == weekNum } ?: plan.weeks.firstOrNull()
                         val dayIdx = progress?.currentDayIndex ?: 0

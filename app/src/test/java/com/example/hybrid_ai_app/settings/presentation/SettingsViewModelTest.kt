@@ -3,12 +3,13 @@ package com.example.hybrid_ai_app.settings.presentation
 import app.cash.turbine.test
 import com.example.hybrid_ai_app.core.data.EntitlementManager
 import com.example.hybrid_ai_app.core.data.PreferencesManager
+import com.example.hybrid_ai_app.core.data.session.SessionManager
 import com.example.hybrid_ai_app.core.domain.model.Entitlement
 import com.example.hybrid_ai_app.core.domain.repository.UserRepository
-import com.example.hybrid_ai_app.core.domain.repository.WorkoutPlanRepository
 import com.example.hybrid_ai_app.onboarding.data.remote.dto.ProfileUpdateRequest
 import com.example.hybrid_ai_app.testing.MainDispatcherRule
 import com.example.hybrid_ai_app.testing.MockCleanupRule
+import com.example.hybrid_ai_app.testing.expiredEntitlement
 import com.example.hybrid_ai_app.testing.premiumEntitlement
 import com.example.hybrid_ai_app.testing.trialEntitlement
 import com.example.hybrid_ai_app.testing.userDto
@@ -17,6 +18,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -46,7 +48,7 @@ class SettingsViewModelTest {
     private lateinit var preferencesManager: PreferencesManager
     private lateinit var userRepository: UserRepository
     private lateinit var entitlementManager: EntitlementManager
-    private lateinit var workoutPlanRepository: WorkoutPlanRepository
+    private lateinit var sessionManager: SessionManager
     private lateinit var entitlementFlow: MutableStateFlow<Entitlement>
 
     @Before
@@ -54,7 +56,7 @@ class SettingsViewModelTest {
         preferencesManager = mockk(relaxed = true)
         userRepository = mockk()
         entitlementManager = mockk(relaxed = true)
-        workoutPlanRepository = mockk(relaxed = true)
+        sessionManager = mockk(relaxed = true)
         entitlementFlow = MutableStateFlow(trialEntitlement())
 
         every { preferencesManager.languageFlow } returns flowOf("en")
@@ -68,7 +70,7 @@ class SettingsViewModelTest {
         preferencesManager,
         userRepository,
         entitlementManager,
-        workoutPlanRepository,
+        sessionManager,
     )
 
     // ------------------------------------------------------------------------------------
@@ -430,9 +432,7 @@ class SettingsViewModelTest {
     // ------------------------------------------------------------------------------------
 
     @Test
-    fun `logout clears the token and the entitlement before navigating away`() = runTest {
-        // Entitlement is per-account: leaving it behind would show the next user the previous
-        // user's premium status.
+    fun `logout signs out through the session manager before navigating away`() = runTest {
         // Arrange
         coEvery { userRepository.getUserProfile() } returns Result.success(userDto())
         val vm = viewModel()
@@ -443,55 +443,72 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         // Assert
-        coVerify(exactly = 1) { preferencesManager.clearToken() }
-        coVerify(exactly = 1) { entitlementManager.clear() }
+        coVerify(exactly = 1) { sessionManager.signOut() }
         assertTrue("the caller is told to navigate to the auth graph", navigated)
-    }
-
-    // ------------------------------------------------------------------------------------
-    // Wipe and regenerate
-    // ------------------------------------------------------------------------------------
-
-    @Test
-    fun `wiping clears the plan and progress then reports completion`() = runTest {
-        // Arrange
-        coEvery { userRepository.getUserProfile() } returns Result.success(userDto())
-        coEvery { workoutPlanRepository.clearActivePlanAndProgress() } returns Unit
-        val vm = viewModel()
-        advanceUntilIdle()
-        var cleared = false
-
-        // Act
-        vm.wipeDataAndRegenerate { cleared = true }
-        advanceUntilIdle()
-
-        // Assert
-        coVerify(exactly = 1) { workoutPlanRepository.clearActivePlanAndProgress() }
-        assertTrue(cleared)
         assertFalse(vm.isUpdating.value)
     }
 
     @Test
-    fun `a failed wipe reports an error and does not claim success`() = runTest {
+    fun `logout reports busy while pending logs are being pushed`() = runTest {
         // Arrange
         coEvery { userRepository.getUserProfile() } returns Result.success(userDto())
-        coEvery { workoutPlanRepository.clearActivePlanAndProgress() } throws
-            IllegalStateException("database is locked")
+        val release = CompletableDeferred<Unit>()
+        coEvery { sessionManager.signOut() } coAnswers { release.await() }
         val vm = viewModel()
-        advanceUntilIdle()
-        var cleared = false
+        var navigated = false
 
         // Act
-        vm.wipeDataAndRegenerate { cleared = true }
+        vm.logout { navigated = true }
         advanceUntilIdle()
 
         // Assert
-        assertFalse("the caller must not navigate on failure", cleared)
-        assertEquals(
-            ProfileState.Error("Failed to clear plan: database is locked"),
-            vm.profileState.value,
-        )
+        assertTrue(vm.isUpdating.value)
+        assertFalse(navigated)
+        release.complete(Unit)
+        advanceUntilIdle()
         assertFalse(vm.isUpdating.value)
+        assertTrue(navigated)
+    }
+
+    // ------------------------------------------------------------------------------------
+    // Regeneration
+    // ------------------------------------------------------------------------------------
+
+    @Test
+    fun `asking to regenerate with quota left proceeds and deletes nothing`() = runTest {
+        // Nothing is wiped here: the new plan replaces the old one when it arrives.
+        // Arrange
+        coEvery { userRepository.getUserProfile() } returns Result.success(userDto())
+        entitlementFlow.value = premiumEntitlement()
+        val vm = viewModel()
+        var proceeded = false
+        var paywalled = false
+
+        // Act
+        vm.requestRegeneration(onProceed = { proceeded = true }, onPremiumRequired = { paywalled = true })
+        advanceUntilIdle()
+
+        // Assert
+        assertTrue(proceeded)
+        assertFalse(paywalled)
+        coVerify(exactly = 0) { sessionManager.signOut() }
+    }
+
+    @Test
+    fun `asking to regenerate with the quota spent goes to the paywall`() = runTest {
+        // Arrange
+        coEvery { userRepository.getUserProfile() } returns Result.success(userDto())
+        entitlementFlow.value = expiredEntitlement()
+        val vm = viewModel()
+        var proceeded = false
+        var paywalled = false
+
+        // Act
+        vm.requestRegeneration(onProceed = { proceeded = true }, onPremiumRequired = { paywalled = true })
+
+        // Assert
+        assertTrue(paywalled)
+        assertFalse(proceeded)
     }
 
     // ------------------------------------------------------------------------------------

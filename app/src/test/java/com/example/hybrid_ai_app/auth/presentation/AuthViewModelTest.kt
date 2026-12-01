@@ -2,8 +2,8 @@ package com.example.hybrid_ai_app.auth.presentation
 
 import com.example.hybrid_ai_app.auth.data.remote.AuthResponse
 import com.example.hybrid_ai_app.auth.data.remote.RegisterRequest
-import com.example.hybrid_ai_app.core.data.PreferencesManager
 import com.example.hybrid_ai_app.core.data.remote.UserApi
+import com.example.hybrid_ai_app.core.data.session.SessionManager
 import com.example.hybrid_ai_app.testing.BackendResponses
 import com.example.hybrid_ai_app.testing.MainDispatcherRule
 import com.example.hybrid_ai_app.testing.MockCleanupRule
@@ -44,14 +44,14 @@ class AuthViewModelTest {
     val mockCleanup = MockCleanupRule()
 
     private lateinit var api: UserApi
-    private lateinit var preferencesManager: PreferencesManager
+    private lateinit var sessionManager: SessionManager
     private lateinit var viewModel: AuthViewModel
 
     @Before
     fun setUp() {
         api = mockk(relaxed = true)
-        preferencesManager = mockk(relaxed = true)
-        viewModel = AuthViewModel(api, preferencesManager)
+        sessionManager = mockk(relaxed = true)
+        viewModel = AuthViewModel(api, sessionManager)
     }
 
     /** Fills the form with a fresh, unique credential pair. */
@@ -106,7 +106,7 @@ class AuthViewModelTest {
 
         // Assert
         assertEquals(true, result)
-        coVerify(exactly = 1) { preferencesManager.saveToken(token) }
+        coVerify(exactly = 1) { sessionManager.signIn(token) }
     }
 
     @Test
@@ -150,7 +150,7 @@ class AuthViewModelTest {
 
         // Assert
         assertEquals("Invalid credentials", errorMessage)
-        coVerify(exactly = 0) { preferencesManager.saveToken(any()) }
+        coVerify(exactly = 0) { sessionManager.signIn(any()) }
     }
 
     @Test
@@ -222,7 +222,7 @@ class AuthViewModelTest {
 
         // Assert
         assertNotNull(errorMessage)
-        coVerify(exactly = 0) { preferencesManager.saveToken(any()) }
+        coVerify(exactly = 0) { sessionManager.signIn(any()) }
     }
 
     @Test
@@ -275,7 +275,7 @@ class AuthViewModelTest {
 
         // Assert
         assertEquals(false, result)
-        coVerify(exactly = 1) { preferencesManager.saveToken(token) }
+        coVerify(exactly = 1) { sessionManager.signIn(token) }
     }
 
     @Test
@@ -343,8 +343,8 @@ class AuthViewModelTest {
 
         // Assert
         assertEquals(true, result)
-        coVerify(exactly = 1) { preferencesManager.saveToken(backendJwt) }
-        coVerify(exactly = 0) { preferencesManager.saveToken(googleIdToken) }
+        coVerify(exactly = 1) { sessionManager.signIn(backendJwt) }
+        coVerify(exactly = 0) { sessionManager.signIn(googleIdToken) }
     }
 
     @Test

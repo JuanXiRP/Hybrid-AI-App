@@ -68,9 +68,7 @@ class PlanAttachmentReader @Inject constructor(
             }
 
             val bytes = when {
-                mimeType == PDF_MIME ->
-                    resolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: throw PlanAttachmentException(PlanAttachmentError.UNREADABLE)
+                mimeType == PDF_MIME -> readPdf(uri)
 
                 mimeType.startsWith("image/") -> downscaleToJpeg(uri)
 
@@ -90,6 +88,13 @@ class PlanAttachmentReader @Inject constructor(
                     ?: uri.lastPathSegment.orEmpty().substringAfterLast('/'),
             )
         }
+    }
+
+    private fun readPdf(uri: Uri): ByteArray {
+        val stream = context.contentResolver.openInputStream(uri)
+            ?: throw PlanAttachmentException(PlanAttachmentError.UNREADABLE)
+        return stream.use { it.readAtMost(MAX_PLAN_ATTACHMENT_BYTES.toInt()) }
+            ?: throw PlanAttachmentException(PlanAttachmentError.TOO_LARGE)
     }
 
     private fun downscaleToJpeg(uri: Uri): ByteArray {

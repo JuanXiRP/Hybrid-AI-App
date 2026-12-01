@@ -20,6 +20,8 @@ import com.example.hybrid_ai_app.core.data.remote.dto.WorkoutRunDto
 import com.example.hybrid_ai_app.core.di.ApplicationScope
 import com.example.hybrid_ai_app.core.domain.model.CompletedRun
 import com.example.hybrid_ai_app.core.domain.repository.WorkoutPlanRepository
+import com.example.hybrid_ai_app.core.util.IdProvider
+import com.example.hybrid_ai_app.core.util.TimeProvider
 import com.example.hybrid_ai_app.home.data.mapper.toWorkoutLog
 import com.example.hybrid_ai_app.home.domain.model.WorkoutSession
 import kotlinx.coroutines.CancellationException
@@ -29,7 +31,6 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.UUID
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
@@ -59,6 +60,8 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
     private val activeWorkoutDao: ActiveWorkoutDao,
     private val activeRunDao: ActiveRunDao,
     private val api: UserApi,
+    private val timeProvider: TimeProvider,
+    private val idProvider: IdProvider,
     // Injected rather than built inline so the fire-and-forget sync below runs on a scheduler
     // tests control. See CoroutinesModule.
     @ApplicationScope private val syncScope: CoroutineScope,
@@ -72,7 +75,7 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
 
     override fun getUserProgress(): Flow<UserProgressEntity?> = progressDao.getUserProgress()
 
-    override fun getLogsForWeek(weekNumber: Int): Flow<List<WorkoutLogEntity>> = progressDao.getLogsForWeek(weekNumber)
+    override fun getLogsForWeek(weekNumber: Int, since: Long): Flow<List<WorkoutLogEntity>> = progressDao.getLogsForWeek(weekNumber, since)
 
     override fun getAllWorkoutLogs(): Flow<List<WorkoutLogEntity>> = progressDao.getAllWorkoutLogs()
 
@@ -81,8 +84,9 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
     }
 
     override suspend fun toggleDayStatus(weekNumber: Int, dayIndex: Int) {
-        // Fetch all completed logs for the target week safely
-        val weeklyLogs = progressDao.getLogsForWeek(weekNumber).firstOrNull() ?: emptyList()
+        // Only logs of the active plan: a previous plan's week 1 must not count for this one.
+        val since = planDao.getActivePlan().firstOrNull()?.createdAt ?: 0
+        val weeklyLogs = progressDao.getLogsForWeek(weekNumber, since).firstOrNull() ?: emptyList()
 
         // An extra session done on this day is not the day itself: it neither ticks nor unticks it.
         val existingLog = weeklyLogs.find { it.dayIndex == dayIndex && !it.isExtra }
@@ -93,9 +97,9 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
             val newLog = WorkoutLogEntity(
                 weekNumber = weekNumber,
                 dayIndex = dayIndex,
-                timestamp = System.currentTimeMillis(),
+                timestamp = timeProvider.nowMillis(),
                 isCompleted = true,
-                clientId = UUID.randomUUID().toString(),
+                clientId = idProvider.newId(),
             )
             progressDao.insertWorkoutLog(newLog)
         }
@@ -231,11 +235,22 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun clearActivePlanAndProgress() {
-        // withTransaction guarantees all tables are cleared simultaneously. The logs are left
-        // alone on purpose: they carry their own title and type, and are the athlete's history.
+    override suspend fun clearAllLocalData() {
+        // withTransaction guarantees all tables are cleared simultaneously.
         database.withTransaction {
             planDao.clearPlan()
+            progressDao.clearAllProgress()
+            progressDao.clearAllLogs()
+            activeWorkoutDao.clear()
+            activeRunDao.clear()
+        }
+    }
+
+    override suspend fun replaceActivePlan(plan: WorkoutPlanEntity) {
+        // One transaction: the app can never be left with the old progress on the new plan. The
+        // logs are kept on purpose; `createdAt` is what stops the old ones counting for the new.
+        database.withTransaction {
+            planDao.insertPlan(plan.copy(createdAt = timeProvider.nowMillis()))
             progressDao.clearAllProgress()
             activeWorkoutDao.clear()
             activeRunDao.clear()
@@ -297,7 +312,7 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
         } else {
             // Stays pending, so a later trigger tries again (a 402 after the trial ended, a 401
             // before the athlete signs back in, a backend that has not shipped the endpoint yet).
-            Log.e(TAG, "Strength log rejected: ${response.code()} ${response.errorBody()?.string()}")
+            Log.e(TAG, "Strength log rejected: HTTP ${response.code()}")
             SyncOutcome.REJECTED
         }
     } catch (e: CancellationException) {
@@ -311,7 +326,7 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
         try {
             val response = api.syncRunWorkout(payload)
             if (!response.isSuccessful) {
-                Log.e(TAG, "Run log rejected: ${response.errorBody()?.string()}")
+                Log.e(TAG, "Run log rejected: HTTP ${response.code()}")
             }
         } catch (e: CancellationException) {
             throw e
