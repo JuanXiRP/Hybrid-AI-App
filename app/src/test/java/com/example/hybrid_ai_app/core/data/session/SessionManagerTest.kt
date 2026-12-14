@@ -3,6 +3,7 @@ package com.example.hybrid_ai_app.core.data.session
 import com.example.hybrid_ai_app.core.data.EntitlementManager
 import com.example.hybrid_ai_app.core.data.PreferencesManager
 import com.example.hybrid_ai_app.core.domain.repository.ActiveRunRepository
+import com.example.hybrid_ai_app.core.domain.repository.UserRepository
 import com.example.hybrid_ai_app.core.domain.repository.WorkoutPlanRepository
 import com.example.hybrid_ai_app.home.presentation.workout.SessionLinks
 import com.example.hybrid_ai_app.testing.FIXED_TIMESTAMP
@@ -31,6 +32,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -47,6 +49,7 @@ class SessionManagerTest {
     private val runs: ActiveRunRepository = mockk(relaxed = true)
     private val entitlements: EntitlementManager = mockk(relaxed = true)
     private val cleaner: DeviceSessionCleaner = mockk(relaxed = true)
+    private val users: UserRepository = mockk()
     private val events = SessionEvents()
     private val applicationScopes = mutableListOf<CoroutineScope>()
 
@@ -73,6 +76,7 @@ class SessionManagerTest {
         events,
         cleaner,
         { FIXED_TIMESTAMP + ELAPSED_MS },
+        users,
         applicationScope(),
     )
 
@@ -255,6 +259,67 @@ class SessionManagerTest {
         coEvery { plans.retryPendingSyncs() } coAnswers { release.await() }
         val manager = manager()
         val caller = launch { manager.signOut() }
+        runCurrent()
+
+        // Act
+        caller.cancel()
+        release.complete(Unit)
+        advanceUntilIdle()
+
+        // Assert
+        coVerify(exactly = 1) { preferences.clearToken() }
+        coVerify(exactly = 1) { cleaner.clearCredentialState() }
+    }
+
+    // --- deleteAccount ---
+
+    @Test
+    fun `deleting the account wipes the device only after the server confirmed`() = runTest {
+        // Arrange
+        coEvery { users.deleteAccount() } returns Result.success(Unit)
+
+        // Act
+        val result = manager().deleteAccount()
+
+        // Assert
+        assertTrue(result.isSuccess)
+        coVerifyOrder {
+            users.deleteAccount()
+            plans.clearAllLocalData()
+            preferences.clearUserScopedPreferences()
+            cleaner.deleteAvatars()
+            entitlements.clear()
+            preferences.clearDataOwnerId()
+            preferences.clearToken()
+            cleaner.clearCredentialState()
+        }
+    }
+
+    @Test
+    fun `a failed deletion leaves the account and the device exactly as they were`() = runTest {
+        // Arrange
+        val failure = Exception("HTTP 500")
+        coEvery { users.deleteAccount() } returns Result.failure(failure)
+
+        // Act
+        val result = manager().deleteAccount()
+
+        // Assert
+        assertEquals(failure, result.exceptionOrNull())
+        verifyNothingWiped()
+        coVerify(exactly = 0) { preferences.clearToken() }
+        coVerify(exactly = 0) { preferences.clearDataOwnerId() }
+        coVerify(exactly = 0) { cleaner.clearCredentialState() }
+    }
+
+    @Test
+    fun `a deleted account is wiped even if the caller is cancelled while it finishes`() = runTest {
+        // Arrange
+        val release = CompletableDeferred<Unit>()
+        coEvery { users.deleteAccount() } returns Result.success(Unit)
+        coEvery { plans.clearAllLocalData() } coAnswers { release.await() }
+        val manager = manager()
+        val caller = launch { manager.deleteAccount() }
         runCurrent()
 
         // Act

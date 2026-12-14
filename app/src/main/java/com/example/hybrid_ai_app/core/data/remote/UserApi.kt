@@ -12,6 +12,7 @@ import com.example.hybrid_ai_app.core.data.remote.dto.WorkoutStrengthDto
 import com.example.hybrid_ai_app.onboarding.data.remote.dto.ProfileUpdateRequest
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -38,6 +39,10 @@ interface UserApi {
      */
     @POST("api/ai/import-plan")
     suspend fun importAiPlan(@Body request: ImportPlanRequest): Response<GeneratePlanResponse>
+
+    /** Erases the account and everything stored under it, and cancels an active subscription. */
+    @DELETE("api/users/me")
+    suspend fun deleteAccount(): Response<Unit>
 
     @GET("api/users/profile")
     suspend fun getUserProfile(): Response<UserProfileResponse>

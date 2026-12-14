@@ -739,4 +739,56 @@ class UserRepositoryImplTest {
             assertTrue(result.exceptionOrNull() is IOException)
         }
     }
+
+    // ------------------------------------------------------------------------------------
+    // deleteAccount
+    // ------------------------------------------------------------------------------------
+
+    @Test
+    fun `deleteAccount sends DELETE to the account route and succeeds on a 200`() {
+        runTest {
+            // Arrange
+            server.enqueueJson(BackendResponses.accountDeleted())
+
+            // Act
+            val result = repository.deleteAccount()
+            val request = server.takeRequest()
+
+            // Assert
+            assertTrue(result.isSuccess)
+            assertEquals("DELETE", request.method)
+            assertEquals(BackendResponses.Routes.DELETE_ACCOUNT, request.path)
+        }
+    }
+
+    @Test
+    fun `deleteAccount reports the status code when the backend refuses`() {
+        runTest {
+            // Arrange
+            server.enqueueJson(
+                BackendResponses.accountDeletionFailed(),
+                code = HttpURLConnection.HTTP_INTERNAL_ERROR,
+            )
+
+            // Act
+            val result = repository.deleteAccount()
+
+            // Assert
+            assertEquals("Error deleting the account: HTTP 500", result.exceptionOrNull()!!.message)
+        }
+    }
+
+    @Test
+    fun `deleteAccount turns a dropped connection into a failed Result`() {
+        runTest {
+            // Arrange
+            server.enqueueConnectionFailure()
+
+            // Act
+            val result = repository.deleteAccount()
+
+            // Assert
+            assertTrue(result.exceptionOrNull() is IOException)
+        }
+    }
 }

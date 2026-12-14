@@ -125,6 +125,21 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
+     * Deletes the account. Failing leaves everything as it was, so [onError] simply lets the
+     * athlete try again; [onDeleted] runs once the device is empty and signed out.
+     */
+    fun deleteAccount(onDeleted: () -> Unit, onError: () -> Unit) {
+        viewModelScope.launch {
+            _isUpdating.value = true
+            try {
+                if (sessionManager.deleteAccount().isSuccess) onDeleted() else onError()
+            } finally {
+                _isUpdating.value = false
+            }
+        }
+    }
+
+    /**
      * Asks to generate a new plan. Nothing is deleted here: the current plan is replaced only when
      * the new one arrives, so a 402, a timeout or backing out leaves it intact. The local quota
      * check only saves a pointless trip; an unknown entitlement is permissive and the backend's 402

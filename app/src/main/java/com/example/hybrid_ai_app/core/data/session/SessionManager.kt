@@ -5,6 +5,7 @@ import com.example.hybrid_ai_app.core.data.EntitlementManager
 import com.example.hybrid_ai_app.core.data.PreferencesManager
 import com.example.hybrid_ai_app.core.di.ApplicationScope
 import com.example.hybrid_ai_app.core.domain.repository.ActiveRunRepository
+import com.example.hybrid_ai_app.core.domain.repository.UserRepository
 import com.example.hybrid_ai_app.core.domain.repository.WorkoutPlanRepository
 import com.example.hybrid_ai_app.core.util.JwtUtils
 import com.example.hybrid_ai_app.core.util.TimeProvider
@@ -40,6 +41,7 @@ class SessionManager @Inject constructor(
     private val sessionEvents: SessionEvents,
     private val cleaner: DeviceSessionCleaner,
     private val timeProvider: TimeProvider,
+    private val userRepository: UserRepository,
     @ApplicationScope private val applicationScope: CoroutineScope,
 ) {
 
@@ -81,6 +83,29 @@ class SessionManager @Inject constructor(
         cleaner.clearCredentialState()
         // A pending notification route must not fire for the next login.
         SessionLinks.consume()
+    }
+
+    /**
+     * Erases the account on the server and then everything on this device.
+     *
+     * The server goes first and a failure changes nothing, so the athlete can retry without having
+     * lost a plan the server still holds. Once it succeeds the local wipe runs to the end even if
+     * the caller is cancelled: leaving a token, a run tracking or an owner id behind would keep an
+     * account that no longer exists alive on the device.
+     */
+    suspend fun deleteAccount(): Result<Unit> {
+        val result = userRepository.deleteAccount()
+        if (result.isFailure) return result
+
+        withContext(NonCancellable) {
+            // Wiping also clears the active workout and run rows, which stops both services.
+            wipeLocalData()
+            preferencesManager.clearDataOwnerId()
+            preferencesManager.clearToken()
+            cleaner.clearCredentialState()
+            SessionLinks.consume()
+        }
+        return result
     }
 
     /** After a 401. The authenticator has already cleared the token; nothing local is touched. */

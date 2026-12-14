@@ -471,6 +471,70 @@ class SettingsViewModelTest {
     }
 
     // ------------------------------------------------------------------------------------
+    // Account deletion
+    // ------------------------------------------------------------------------------------
+
+    @Test
+    fun `a deleted account tells the caller to leave and stops being busy`() = runTest {
+        // Arrange
+        coEvery { userRepository.getUserProfile() } returns Result.success(userDto())
+        coEvery { sessionManager.deleteAccount() } returns Result.success(Unit)
+        val vm = viewModel()
+        var deleted = false
+        var failed = false
+
+        // Act
+        vm.deleteAccount(onDeleted = { deleted = true }, onError = { failed = true })
+        advanceUntilIdle()
+
+        // Assert
+        assertTrue(deleted)
+        assertFalse(failed)
+        assertFalse(vm.isUpdating.value)
+    }
+
+    @Test
+    fun `a failed deletion reports the error and does not navigate`() = runTest {
+        // Arrange
+        coEvery { userRepository.getUserProfile() } returns Result.success(userDto())
+        coEvery { sessionManager.deleteAccount() } returns Result.failure(Exception("HTTP 500"))
+        val vm = viewModel()
+        var deleted = false
+        var failed = false
+
+        // Act
+        vm.deleteAccount(onDeleted = { deleted = true }, onError = { failed = true })
+        advanceUntilIdle()
+
+        // Assert
+        assertFalse(deleted)
+        assertTrue(failed)
+        assertFalse(vm.isUpdating.value)
+    }
+
+    @Test
+    fun `deleting the account reports busy until the server answers`() = runTest {
+        // Arrange
+        coEvery { userRepository.getUserProfile() } returns Result.success(userDto())
+        val release = CompletableDeferred<Unit>()
+        coEvery { sessionManager.deleteAccount() } coAnswers {
+            release.await()
+            Result.success(Unit)
+        }
+        val vm = viewModel()
+
+        // Act
+        vm.deleteAccount(onDeleted = {}, onError = {})
+        advanceUntilIdle()
+
+        // Assert
+        assertTrue(vm.isUpdating.value)
+        release.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(vm.isUpdating.value)
+    }
+
+    // ------------------------------------------------------------------------------------
     // Regeneration
     // ------------------------------------------------------------------------------------
 

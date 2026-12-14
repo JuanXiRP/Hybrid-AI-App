@@ -35,6 +35,7 @@ object BackendResponses {
         const val REGISTER = "/api/auth/register"
         const val GOOGLE = "/api/auth/google"
         const val USER_PROFILE = "/api/users/profile"
+        const val DELETE_ACCOUNT = "/api/users/me"
         const val GENERATE_PLAN = "/api/ai/generate-plan"
         const val IMPORT_PLAN = "/api/ai/import-plan"
         const val CHAT = "/api/ai/chat"
@@ -354,6 +355,12 @@ object BackendResponses {
      * payload, not the envelope around it.
      */
     fun envelope(dataJson: String): String = "{\"success\":true,\"data\":$dataJson}"
+
+    /** `DELETE /api/users/me` on success. */
+    fun accountDeleted(): String = "{\"success\":true,\"message\":\"Account deleted\"}"
+
+    /** 500 from `DELETE /api/users/me` when a collection could not be emptied. */
+    fun accountDeletionFailed(): String = error("Could not delete the account. Please try again.")
 
     /** 401 from the `protect` middleware when no Authorization header is sent. */
     fun unauthorized(): String = error("Not authorized, no token")
