@@ -12,8 +12,6 @@
     <string name="feature_ai_generations_desc">Rutinas adaptativas que evolucionan con tus datos biométricos y rendimiento.</string>
     <string name="feature_coach_title">Chat en Tiempo Real con Coach Gemini</string>
     <string name="feature_coach_desc">Asesoramiento instantáneo sobre técnica y recuperación potenciado por la inteligencia de Gemini.</string>
-    <string name="feature_analytics_title">Análisis de Progreso Avanzado</string>
-    <string name="feature_analytics_desc">Visualizaciones de fatiga muscular, VO2 máx y potencia de salida.</string>
     <!-- El precio y el periodo vienen de ProductDetails de Play, ya localizados y en la moneda
          del usuario. Nunca escribas aquí un importe: divergirá de Play Console. -->
     <string name="pricing_label">%1$s / %2$s</string>
@@ -393,4 +391,22 @@
     <string name="run_waiting_gps">Buscando GPS…</string>
     <string name="run_recenter_cd">Seguir mi posición</string>
     <string name="run_bar_paused">En pausa</string>
+
+    <!-- Enlaces legales y eliminación de cuenta -->
+    <string name="legal_terms">Términos del servicio</string>
+    <string name="legal_privacy">Política de privacidad</string>
+    <string name="legal_manage_subscription">Gestionar suscripción</string>
+    <string name="auth_legal_notice">Al continuar aceptas los %1$s y la %2$s.</string>
+    <string name="settings_legal_title">Legal</string>
+    <string name="btn_delete_account">Eliminar cuenta</string>
+    <string name="dialog_delete_title">¿Eliminar tu cuenta?</string>
+    <string name="dialog_delete_intro">Se borrará de forma permanente, de este dispositivo y de nuestros servidores:</string>
+    <string name="dialog_delete_items">• Tu perfil y tus datos de salud\n• Tus planes de entrenamiento\n• Tus entrenamientos y carreras registrados\n• Tu conversación con el coach</string>
+    <string name="dialog_delete_irreversible">Esta acción no se puede deshacer.</string>
+    <string name="dialog_delete_premium_note">Tu suscripción dejará de renovarse y tu acceso Premium terminará. No se realiza ningún reembolso.</string>
+    <string name="btn_manage_subscription_play">Gestionar suscripción en Google Play</string>
+    <string name="dialog_delete_check">Entiendo que no se puede deshacer</string>
+    <string name="btn_delete_confirm">Eliminar mi cuenta</string>
+    <string name="delete_account_error">No pudimos eliminar tu cuenta. Revisa tu conexión e inténtalo de nuevo.</string>
+    <string name="onboarding_period_notice">Opcional. Se usa solo para adaptar tu entrenamiento a tu ciclo. Se guarda con tu cuenta y puedes borrarlo cuando quieras.</string>
 </resources>

@@ -51,6 +51,11 @@ jobs:
       - name: Coverage gate
         run: ./gradlew koverVerifyDebug
 
+      # R8 and resource shrinking run here, plus lintVitalRelease. The APK is not uploaded and is
+      # signed with the debug key because CI has no keystore.
+      - name: Release build (R8)
+        run: ./gradlew assembleRelease
+
       - name: Upload reports
         uses: actions/upload-artifact@v4
         if: failure()

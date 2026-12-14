@@ -11,6 +11,20 @@ if (localPropertiesFile.exists()) {
 val apiToken = properties.getProperty("API_TOKEN") ?: ""
 // Google OAuth Web Client ID — kept out of source (git-ignored local.properties)
 val webClientId = properties.getProperty("WEB_CLIENT_ID") ?: ""
+// Sentry DSN — empty means crash reporting is off, and the build still succeeds.
+val sentryDsn = properties.getProperty("SENTRY_DSN") ?: ""
+// Used only to upload the R8 mapping file; both fall back to the environment.
+val sentryOrg = properties.getProperty("SENTRY_ORG") ?: System.getenv("SENTRY_ORG")
+val sentryProject = properties.getProperty("SENTRY_PROJECT") ?: System.getenv("SENTRY_PROJECT")
+val sentryAuthToken: String? = System.getenv("SENTRY_AUTH_TOKEN")
+
+// Optional release signing material. Git-ignored; without it the release build is signed with
+// the debug key so `assembleRelease` still works locally and on CI (Play rejects such an upload).
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(keystorePropertiesFile.inputStream())
+}
 
 plugins {
     alias(libs.plugins.android.application)
@@ -23,6 +37,7 @@ plugins {
     // Matches your exact Kotlin version
     kotlin("plugin.serialization") version "2.0.21"
     alias(libs.plugins.kover)
+    alias(libs.plugins.sentry)
 }
 
 android {
@@ -40,23 +55,53 @@ android {
         applicationId = "com.hybridai.training"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        // Passed on the command line for a release: -PversionCode=2 -PversionName=1.0.1
+        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("versionName").orNull ?: "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         manifestPlaceholders["googleApiKey"] = apiToken
         // Exposed via BuildConfig instead of hardcoding in source
         buildConfigField("String", "WEB_CLIENT_ID", "\"$webClientId\"")
+        buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
+    }
+
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn(
+                    "keystore.properties missing: release signed with the debug key (not uploadable to Play)",
+                )
+                signingConfigs.getByName("debug")
+            }
+        }
+    }
+
+    // The in-app language switch needs every locale installed, so Play must not split the
+    // bundle by language.
+    bundle {
+        language {
+            enableSplit = false
         }
     }
     compileOptions {
@@ -115,6 +160,22 @@ android {
     }
 }
 
+// The Sentry Gradle plugin is here for one job: uploading the R8 mapping so release stack traces
+// are readable. Everything else it can do is switched off. The upload happens only when
+// SENTRY_AUTH_TOKEN is in the environment, so local and CI builds without it still succeed.
+sentry {
+    org.set(sentryOrg)
+    projectName.set(sentryProject)
+    authToken.set(sentryAuthToken)
+    includeProguardMapping.set(true)
+    autoUploadProguardMapping.set(!sentryAuthToken.isNullOrBlank())
+    autoInstallation.enabled.set(false)
+    tracingInstrumentation.enabled.set(false)
+    includeSourceContext.set(false)
+    includeDependenciesReport.set(false)
+    telemetry.set(false)
+}
+
 // Room writes the schema of every database version here, so a migration can be checked against
 // what Room itself generates instead of against a guess. Commit the files it produces.
 ksp {
@@ -138,7 +199,6 @@ dependencies {
 
     // Google Play Services & Auth
     implementation(libs.play.services.auth)
-    implementation(libs.play.services.places)
     implementation("androidx.credentials:credentials:1.2.2")
     implementation("androidx.credentials:credentials-play-services-auth:1.2.2")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.0")
@@ -170,6 +230,12 @@ dependencies {
     // Kotlinx Serialization (For Gemini AI responses)
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     implementation("com.jakewharton.retrofit:retrofit2-kotlinx-serialization-converter:1.0.0")
+    // Explicit: transitively this would be 2.9.0, which ships no R8 rules for full mode (the AGP 8
+    // default), and a release build crashes on suspend functions. 2.11.0 ships them.
+    implementation(libs.retrofit)
+
+    // Crash reporting (core only; see libs.versions.toml)
+    implementation(libs.sentry.android.core)
 
     // Room Database
     val roomVersion = "2.6.1"

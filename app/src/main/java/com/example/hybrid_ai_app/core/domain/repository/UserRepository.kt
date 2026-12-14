@@ -29,6 +29,9 @@ interface UserRepository {
 
     suspend fun getUserProfile(): Result<UserDto>
 
+    /** Asks the backend to erase this account. Local data is untouched; see `SessionManager`. */
+    suspend fun deleteAccount(): Result<Unit>
+
     /**
      * Sends a Play purchase token to the backend, which validates it against the Play Developer
      * API before granting anything. Idempotent — also used by "Restore Purchases".

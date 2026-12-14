@@ -126,6 +126,11 @@ class PreferencesManager(private val context: Context) {
         context.dataStore.edit { preferences -> preferences[DATA_OWNER_ID_KEY] = id }
     }
 
+    /** After the account is deleted nothing local belongs to anybody, so the next one adopts it. */
+    suspend fun clearDataOwnerId() {
+        context.dataStore.edit { preferences -> preferences.remove(DATA_OWNER_ID_KEY) }
+    }
+
     /** Everything that belongs to one account. Language, dark mode and the owner id stay. */
     suspend fun clearUserScopedPreferences() {
         context.dataStore.edit { preferences ->

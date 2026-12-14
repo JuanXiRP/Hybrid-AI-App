@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -33,6 +34,7 @@ import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import com.example.hybrid_ai_app.BuildConfig
 import com.example.hybrid_ai_app.R
+import com.example.hybrid_ai_app.core.presentation.LegalLinks
 import com.example.hybrid_ai_app.core.util.AvatarFiles
 import com.example.hybrid_ai_app.navigation.Screen
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +55,9 @@ fun SettingsScreen(
     val entitlement by viewModel.entitlement.collectAsState()
 
     var showRegenerateDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var deleteFailed by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
 
     Scaffold(
         topBar = {
@@ -138,7 +143,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
                                 AsyncImage(
-                                    model = localProfilePic ?: com.google.android.gms.location.places.R.drawable.powered_by_google_light,
+                                    model = localProfilePic ?: R.drawable.ic_avatar_placeholder,
                                     contentDescription = stringResource(id = R.string.account_details_title),
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
@@ -273,6 +278,33 @@ fun SettingsScreen(
                 }
             }
 
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+            ) {
+                Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                    Text(
+                        text = stringResource(id = R.string.settings_legal_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 4.dp),
+                    )
+                    listOf(
+                        R.string.legal_privacy to LegalLinks.PRIVACY_URL,
+                        R.string.legal_terms to LegalLinks.TERMS_URL,
+                    ).forEach { (label, url) ->
+                        Text(
+                            text = stringResource(id = label),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { uriHandler.openUri(url) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    }
+                }
+            }
+
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
                     onClick = { showRegenerateDialog = true },
@@ -301,7 +333,41 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(text = stringResource(id = R.string.btn_log_out))
                 }
+
+                TextButton(
+                    onClick = {
+                        deleteFailed = false
+                        showDeleteDialog = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isUpdating,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Text(text = stringResource(id = R.string.btn_delete_account))
+                }
             }
+        }
+
+        if (showDeleteDialog) {
+            DeleteAccountDialog(
+                isPremium = entitlement.isPremium,
+                isDeleting = isUpdating,
+                failed = deleteFailed,
+                onManageSubscription = { uriHandler.openUri(LegalLinks.MANAGE_SUBSCRIPTIONS_URL) },
+                onDismiss = { showDeleteDialog = false },
+                onConfirm = {
+                    deleteFailed = false
+                    viewModel.deleteAccount(
+                        onDeleted = {
+                            showDeleteDialog = false
+                            rootNavController.navigate(Screen.Auth.route) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        },
+                        onError = { deleteFailed = true },
+                    )
+                },
+            )
         }
 
         if (showRegenerateDialog) {
@@ -336,4 +402,82 @@ fun SettingsScreen(
             )
         }
     }
+}
+
+/**
+ * Lists what is erased, warns about an active subscription and asks for an explicit tick before the
+ * red button works. Nothing here is dismissible while the request runs.
+ */
+@Composable
+private fun DeleteAccountDialog(
+    isPremium: Boolean,
+    isDeleting: Boolean,
+    failed: Boolean,
+    onManageSubscription: () -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    var understood by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = { if (!isDeleting) onDismiss() },
+        shape = RoundedCornerShape(8.dp),
+        title = { Text(text = stringResource(id = R.string.dialog_delete_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(text = stringResource(id = R.string.dialog_delete_intro))
+                Text(text = stringResource(id = R.string.dialog_delete_items))
+                Text(
+                    text = stringResource(id = R.string.dialog_delete_irreversible),
+                    fontWeight = FontWeight.Bold,
+                )
+
+                if (isPremium) {
+                    Text(text = stringResource(id = R.string.dialog_delete_premium_note))
+                    TextButton(onClick = onManageSubscription, enabled = !isDeleting) {
+                        Text(text = stringResource(id = R.string.btn_manage_subscription_play))
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !isDeleting) { understood = !understood },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = understood, onCheckedChange = null, enabled = !isDeleting)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = stringResource(id = R.string.dialog_delete_check))
+                }
+
+                if (failed) {
+                    Text(
+                        text = stringResource(id = R.string.delete_account_error),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = understood && !isDeleting,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+            ) {
+                if (isDeleting) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(text = stringResource(id = R.string.btn_delete_confirm))
+                }
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss, enabled = !isDeleting) {
+                Text(text = stringResource(id = R.string.btn_cancel))
+            }
+        },
+    )
 }

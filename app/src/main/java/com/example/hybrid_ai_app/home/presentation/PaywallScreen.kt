@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.example.hybrid_ai_app.R
+import com.example.hybrid_ai_app.core.presentation.PaywallLegalRow
 import com.example.hybrid_ai_app.core.util.NotificationHelper
 
 @Composable
@@ -160,11 +160,6 @@ fun PaywallScreen(
                     title = stringResource(id = R.string.feature_coach_title),
                     description = stringResource(id = R.string.feature_coach_desc),
                 )
-                FeatureCard(
-                    icon = Icons.Default.Star,
-                    title = stringResource(id = R.string.feature_analytics_title),
-                    description = stringResource(id = R.string.feature_analytics_desc),
-                )
             }
 
             Spacer(modifier = Modifier.height(32.dp))
@@ -224,6 +219,8 @@ fun PaywallScreen(
                         )
                     }
                 }
+
+                PaywallLegalRow()
             }
         }
     }

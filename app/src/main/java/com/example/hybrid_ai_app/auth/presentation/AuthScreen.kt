@@ -31,6 +31,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.hybrid_ai_app.BuildConfig
 import com.example.hybrid_ai_app.R
+import com.example.hybrid_ai_app.core.presentation.LegalNotice
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.launch
@@ -190,6 +191,10 @@ fun AuthScreen(
                     Text(text = stringResource(id = R.string.btn_continue_google), color = MaterialTheme.colorScheme.onBackground)
                 }
             }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            LegalNotice()
 
             Spacer(modifier = Modifier.height(40.dp))
         }

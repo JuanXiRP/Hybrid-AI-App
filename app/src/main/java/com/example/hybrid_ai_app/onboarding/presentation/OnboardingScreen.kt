@@ -349,7 +349,7 @@ fun StepOneMetrics(state: OnboardingState, viewModel: OnboardingViewModel) {
                 onDateSelected = { viewModel.updateLastPeriodDate(it) },
             )
             Text(
-                "Used to adapt your plan to your menstrual cycle",
+                stringResource(id = R.string.onboarding_period_notice),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp, top = 4.dp),

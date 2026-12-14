@@ -1,6 +1,10 @@
 *.iml
 .gradle
 /local.properties
+# Release signing material
+/keystore.properties
+*.jks
+*.keystore
 # IDE configuration (local only)
 /.idea/
 # Kotlin 2.x compiler daemon state and crash logs

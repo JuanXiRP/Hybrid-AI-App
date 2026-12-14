@@ -129,6 +129,17 @@ class UserRepositoryImpl @Inject constructor(
         Result.failure(e)
     }
 
+    override suspend fun deleteAccount(): Result<Unit> = try {
+        val response = api.deleteAccount()
+        if (response.isSuccessful) {
+            Result.success(Unit)
+        } else {
+            Result.failure(Exception("Error deleting the account: HTTP ${response.code()}"))
+        }
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     override suspend fun getEntitlement(): Result<Entitlement> = try {
         val response = api.getEntitlement()
         val body = response.body()
